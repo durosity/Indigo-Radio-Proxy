@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<PluginConfig>
+	<Field id="titleLabel" type="label" fontSize="large">
+		<Label>Radio Proxy</Label>
+	</Field>
+	<Field id="introLabel" type="label" fontSize="small" fontColor="darkgray">
+		<Label>Serves Global, Rayo and BBC stations at fixed local URLs for Triode or any other player, tracking listening time and songs.</Label>
+	</Field>
+	<Field id="sep1" type="separator"/>
+	<Field id="httpPort" type="textfield" defaultValue="8780">
+		<Label>HTTP port:</Label>
+	</Field>
+	<Field id="hostName" type="textfield" defaultValue="">
+		<Label>Hostname for URLs:</Label>
+	</Field>
+	<Field id="hostNameHelp" type="label" fontSize="small" fontColor="darkgray">
+		<Label>Used in the URLs shown in device states and the playlist. Leave blank to use this Mac's .local name.</Label>
+	</Field>
+	<Field id="sepRemote" type="separator"/>
+	<Field id="enableRemote" type="checkbox" defaultValue="false">
+		<Label>Remote access:</Label>
+		<Description>Allow listening through a Cloudflare Tunnel</Description>
+	</Field>
+	<Field id="publicBaseUrl" type="textfield" defaultValue="" visibleBindingId="enableRemote" visibleBindingValue="true">
+		<Label>Public base URL:</Label>
+	</Field>
+	<Field id="publicBaseHelp" type="label" fontSize="small" fontColor="darkgray" visibleBindingId="enableRemote" visibleBindingValue="true">
+		<Label>The tunnel hostname, e.g. https://radio.example.com</Label>
+	</Field>
+	<Field id="remoteToken" type="textfield" defaultValue="" visibleBindingId="enableRemote" visibleBindingValue="true">
+		<Label>Access token:</Label>
+	</Field>
+	<Field id="remoteTokenHelp" type="label" fontSize="small" fontColor="darkgray" visibleBindingId="enableRemote" visibleBindingValue="true">
+		<Label>Requests arriving through Cloudflare must include this token in the path (https://radio.example.com/TOKEN/ghr). Leave blank to have one generated. LAN requests never need it.</Label>
+	</Field>
+	<Field id="advertiseBonjour" type="checkbox" defaultValue="true">
+		<Label>Bonjour:</Label>
+		<Description>Advertise on the local network so apps can find the plugin</Description>
+	</Field>
+	<Field id="sepRayo" type="separator"/>
+	<Field id="rayoLabel" type="label" fontColor="darkgray">
+		<Label>Rayo</Label>
+	</Field>
+	<Field id="sendListenerId" type="checkbox" defaultValue="false">
+		<Label>Send Rayo listener ID:</Label>
+		<Description>Include my Rayo account ID in stream requests, as the web player does</Description>
+	</Field>
+	<Field id="listenerId" type="textfield" defaultValue="" visibleBindingId="sendListenerId" visibleBindingValue="true">
+		<Label>Listener ID:</Label>
+	</Field>
+	<Field id="maxPollSeconds" type="textfield" defaultValue="90">
+		<Label>Max now-playing interval (s):</Label>
+	</Field>
+	<Field id="sepBBC" type="separator"/>
+	<Field id="bbcLabel" type="label" fontColor="darkgray">
+		<Label>BBC</Label>
+	</Field>
+	<Field id="bbcListHours" type="textfield" defaultValue="12">
+		<Label>Check stream list every (h):</Label>
+	</Field>
+	<Field id="bbcIdleMinutes" type="textfield" defaultValue="5">
+		<Label>Idle now-playing interval (min):</Label>
+	</Field>
+	<Field id="bbcIdleHelp" type="label" fontSize="small" fontColor="darkgray">
+		<Label>BBC now-playing is fetched per station: every 30 seconds while you are listening, and at this interval otherwise (0 = only while listening).</Label>
+	</Field>
+	<Field id="sep2" type="separator"/>
+	<Field id="showDebugInfo" type="checkbox" defaultValue="false">
+		<Label>Debug logging:</Label>
+	</Field>
+</PluginConfig>

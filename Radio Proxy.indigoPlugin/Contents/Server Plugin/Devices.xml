@@ -1,0 +1,499 @@
+<?xml version="1.0"?>
+<Devices>
+	<Device type="sensor" id="rayoStation">
+		<Name>Rayo Station</Name>
+		<ConfigUI>
+			<Field id="SupportsOnState" type="checkbox" defaultValue="true" hidden="true"/>
+			<Field id="SupportsSensorValue" type="checkbox" defaultValue="false" hidden="true"/>
+			<Field id="SupportsStatusRequest" type="checkbox" defaultValue="false" hidden="true"/>
+			<Field id="AllowOnStateChange" type="checkbox" defaultValue="false" hidden="true"/>
+			<Field id="address" type="textfield" defaultValue="" hidden="true"/>
+			<Field id="brandCode" type="menu">
+				<Label>Station:</Label>
+				<List class="self" method="rayoBrandMenu" dynamicReload="true"/>
+				<CallbackMethod>rayoBrandChanged</CallbackMethod>
+			</Field>
+			<Field id="stationCode" type="menu">
+				<Label>Region / variant:</Label>
+				<List class="self" method="rayoRegionMenu" dynamicReload="true"/>
+			</Field>
+			<Field id="streamPref" type="menu" defaultValue="prem_hq_aac">
+				<Label>Stream:</Label>
+				<List>
+					<Option value="prem_hq_aac">Premium (ad-free) – AAC high</Option>
+					<Option value="prem_lq_aac">Premium (ad-free) – AAC low</Option>
+					<Option value="free_hq_aac">Free – AAC high</Option>
+					<Option value="free_hq_mp3">Free – MP3 high</Option>
+					<Option value="free_lq_aac">Free – AAC low</Option>
+					<Option value="free_lq_mp3">Free – MP3 low</Option>
+				</List>
+			</Field>
+			<Field id="streamHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>If a station has no Premium stream, the matching free stream is used instead.</Label>
+			</Field>
+			<Field id="mode" type="menu" defaultValue="proxy">
+				<Label>Delivery:</Label>
+				<List>
+					<Option value="proxy">Proxy (tracks listening time, adds song titles)</Option>
+					<Option value="redirect">Redirect (lightweight, no listening tracking)</Option>
+				</List>
+			</Field>
+			<Field id="path" type="textfield" defaultValue="">
+				<Label>Local path:</Label>
+			</Field>
+			<Field id="pathHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Short name used in the URL, e.g. "ghr" gives http://yourmac.local:8780/ghr. Leave blank to use the station name.</Label>
+			</Field>
+			<Field id="aliases" type="textfield" defaultValue="">
+				<Label>Other names:</Label>
+			</Field>
+			<Field id="aliasesHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Comma-separated names this station also goes by, e.g. "GHR, Greatest Hits". Used by apps for Siri.</Label>
+			</Field>
+		</ConfigUI>
+		<States>
+			<State id="provider">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Provider</TriggerLabel>
+				<ControlPageLabel>Provider</ControlPageLabel>
+			</State>
+			<State id="stationCode">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Station Code</TriggerLabel>
+				<ControlPageLabel>Station Code</ControlPageLabel>
+			</State>
+			<State id="stationName">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Station Name</TriggerLabel>
+				<ControlPageLabel>Station Name</ControlPageLabel>
+			</State>
+			<State id="localUrl">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Local URL</TriggerLabel>
+				<ControlPageLabel>Local URL</ControlPageLabel>
+			</State>
+			<State id="remoteUrl">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Remote URL</TriggerLabel>
+				<ControlPageLabel>Remote URL</ControlPageLabel>
+			</State>
+			<State id="streamUrl">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Upstream Stream URL</TriggerLabel>
+				<ControlPageLabel>Upstream Stream URL</ControlPageLabel>
+			</State>
+			<State id="streamType">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Stream Type</TriggerLabel>
+				<ControlPageLabel>Stream Type</ControlPageLabel>
+			</State>
+			<State id="clients">
+				<ValueType>Integer</ValueType>
+				<TriggerLabel>Connected Players</TriggerLabel>
+				<ControlPageLabel>Connected Players</ControlPageLabel>
+			</State>
+			<State id="nowPlaying">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing</TriggerLabel>
+				<ControlPageLabel>Now Playing</ControlPageLabel>
+			</State>
+			<State id="nowPlayingArtist">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Artist</TriggerLabel>
+				<ControlPageLabel>Now Playing Artist</ControlPageLabel>
+			</State>
+			<State id="nowPlayingTitle">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Title</TriggerLabel>
+				<ControlPageLabel>Now Playing Title</ControlPageLabel>
+			</State>
+			<State id="nowPlayingArtwork">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Artwork URL</TriggerLabel>
+				<ControlPageLabel>Now Playing Artwork URL</ControlPageLabel>
+			</State>
+			<State id="nowPlayingStarted">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Started</TriggerLabel>
+				<ControlPageLabel>Now Playing Started</ControlPageLabel>
+			</State>
+			<State id="nowPlayingDuration">
+				<ValueType>Integer</ValueType>
+				<TriggerLabel>Now Playing Duration (s)</TriggerLabel>
+				<ControlPageLabel>Now Playing Duration (s)</ControlPageLabel>
+			</State>
+			<State id="showTitle">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Show / Presenter</TriggerLabel>
+				<ControlPageLabel>Show / Presenter</ControlPageLabel>
+			</State>
+			<State id="showDescription">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Show Description</TriggerLabel>
+				<ControlPageLabel>Show Description</ControlPageLabel>
+			</State>
+			<State id="showStart">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Show Start</TriggerLabel>
+				<ControlPageLabel>Show Start</ControlPageLabel>
+			</State>
+			<State id="minutesToday">
+				<ValueType>Number</ValueType>
+				<TriggerLabel>Minutes Listened Today</TriggerLabel>
+				<ControlPageLabel>Minutes Listened Today</ControlPageLabel>
+			</State>
+			<State id="minutesWeek">
+				<ValueType>Number</ValueType>
+				<TriggerLabel>Minutes Listened This Week</TriggerLabel>
+				<ControlPageLabel>Minutes Listened This Week</ControlPageLabel>
+			</State>
+			<State id="minutesTotal">
+				<ValueType>Number</ValueType>
+				<TriggerLabel>Minutes Listened All Time</TriggerLabel>
+				<ControlPageLabel>Minutes Listened All Time</ControlPageLabel>
+			</State>
+			<State id="songsHeardToday">
+				<ValueType>Integer</ValueType>
+				<TriggerLabel>Songs Heard Today</TriggerLabel>
+				<ControlPageLabel>Songs Heard Today</ControlPageLabel>
+			</State>
+			<State id="lastListened">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Last Listened</TriggerLabel>
+				<ControlPageLabel>Last Listened</ControlPageLabel>
+			</State>
+			<State id="status">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Status</TriggerLabel>
+				<ControlPageLabel>Status</ControlPageLabel>
+			</State>
+		</States>
+	</Device>
+	<Device type="sensor" id="bbcStation">
+		<Name>BBC Station</Name>
+		<ConfigUI>
+			<Field id="SupportsOnState" type="checkbox" defaultValue="true" hidden="true"/>
+			<Field id="SupportsSensorValue" type="checkbox" defaultValue="false" hidden="true"/>
+			<Field id="SupportsStatusRequest" type="checkbox" defaultValue="false" hidden="true"/>
+			<Field id="AllowOnStateChange" type="checkbox" defaultValue="false" hidden="true"/>
+			<Field id="address" type="textfield" defaultValue="" hidden="true"/>
+			<Field id="stationCode" type="menu">
+				<Label>Station:</Label>
+				<List class="self" method="bbcStationMenu" dynamicReload="true"/>
+			</Field>
+			<Field id="bbcRegion" type="menu" defaultValue="uk">
+				<Label>Stream region:</Label>
+				<List>
+					<Option value="uk">UK (full programming, up to 320k)</Option>
+					<Option value="ww">Worldwide (some sport replaced, max 96k)</Option>
+				</List>
+			</Field>
+			<Field id="bbcBitrate" type="menu" defaultValue="320000">
+				<Label>Bitrate:</Label>
+				<List>
+					<Option value="320000">320k (UK only)</Option>
+					<Option value="128000">128k (UK only)</Option>
+					<Option value="96000">96k</Option>
+					<Option value="48000">48k</Option>
+				</List>
+			</Field>
+			<Field id="bbcHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Stream addresses come from a community-maintained list and are refreshed automatically when it changes.</Label>
+			</Field>
+			<Field id="mode" type="menu" defaultValue="proxy">
+				<Label>Delivery:</Label>
+				<List>
+					<Option value="proxy">Proxy (tracks listening time, adds song titles)</Option>
+					<Option value="redirect">Redirect (lightweight, no listening tracking)</Option>
+				</List>
+			</Field>
+			<Field id="path" type="textfield" defaultValue="">
+				<Label>Local path:</Label>
+			</Field>
+			<Field id="pathHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Short name used in the URL, e.g. "ghr" gives http://yourmac.local:8780/ghr. Leave blank to use the station name.</Label>
+			</Field>
+			<Field id="aliases" type="textfield" defaultValue="">
+				<Label>Other names:</Label>
+			</Field>
+			<Field id="aliasesHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Comma-separated names this station also goes by, e.g. "GHR, Greatest Hits". Used by apps for Siri.</Label>
+			</Field>
+		</ConfigUI>
+		<States>
+			<State id="provider">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Provider</TriggerLabel>
+				<ControlPageLabel>Provider</ControlPageLabel>
+			</State>
+			<State id="stationCode">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Station Code</TriggerLabel>
+				<ControlPageLabel>Station Code</ControlPageLabel>
+			</State>
+			<State id="stationName">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Station Name</TriggerLabel>
+				<ControlPageLabel>Station Name</ControlPageLabel>
+			</State>
+			<State id="localUrl">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Local URL</TriggerLabel>
+				<ControlPageLabel>Local URL</ControlPageLabel>
+			</State>
+			<State id="remoteUrl">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Remote URL</TriggerLabel>
+				<ControlPageLabel>Remote URL</ControlPageLabel>
+			</State>
+			<State id="streamUrl">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Upstream Stream URL</TriggerLabel>
+				<ControlPageLabel>Upstream Stream URL</ControlPageLabel>
+			</State>
+			<State id="streamType">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Stream Type</TriggerLabel>
+				<ControlPageLabel>Stream Type</ControlPageLabel>
+			</State>
+			<State id="clients">
+				<ValueType>Integer</ValueType>
+				<TriggerLabel>Connected Players</TriggerLabel>
+				<ControlPageLabel>Connected Players</ControlPageLabel>
+			</State>
+			<State id="nowPlaying">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing</TriggerLabel>
+				<ControlPageLabel>Now Playing</ControlPageLabel>
+			</State>
+			<State id="nowPlayingArtist">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Artist</TriggerLabel>
+				<ControlPageLabel>Now Playing Artist</ControlPageLabel>
+			</State>
+			<State id="nowPlayingTitle">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Title</TriggerLabel>
+				<ControlPageLabel>Now Playing Title</ControlPageLabel>
+			</State>
+			<State id="nowPlayingArtwork">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Artwork URL</TriggerLabel>
+				<ControlPageLabel>Now Playing Artwork URL</ControlPageLabel>
+			</State>
+			<State id="nowPlayingStarted">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Started</TriggerLabel>
+				<ControlPageLabel>Now Playing Started</ControlPageLabel>
+			</State>
+			<State id="nowPlayingDuration">
+				<ValueType>Integer</ValueType>
+				<TriggerLabel>Now Playing Duration (s)</TriggerLabel>
+				<ControlPageLabel>Now Playing Duration (s)</ControlPageLabel>
+			</State>
+			<State id="showTitle">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Show / Presenter</TriggerLabel>
+				<ControlPageLabel>Show / Presenter</ControlPageLabel>
+			</State>
+			<State id="showDescription">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Show Description</TriggerLabel>
+				<ControlPageLabel>Show Description</ControlPageLabel>
+			</State>
+			<State id="showStart">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Show Start</TriggerLabel>
+				<ControlPageLabel>Show Start</ControlPageLabel>
+			</State>
+			<State id="minutesToday">
+				<ValueType>Number</ValueType>
+				<TriggerLabel>Minutes Listened Today</TriggerLabel>
+				<ControlPageLabel>Minutes Listened Today</ControlPageLabel>
+			</State>
+			<State id="minutesWeek">
+				<ValueType>Number</ValueType>
+				<TriggerLabel>Minutes Listened This Week</TriggerLabel>
+				<ControlPageLabel>Minutes Listened This Week</ControlPageLabel>
+			</State>
+			<State id="minutesTotal">
+				<ValueType>Number</ValueType>
+				<TriggerLabel>Minutes Listened All Time</TriggerLabel>
+				<ControlPageLabel>Minutes Listened All Time</ControlPageLabel>
+			</State>
+			<State id="songsHeardToday">
+				<ValueType>Integer</ValueType>
+				<TriggerLabel>Songs Heard Today</TriggerLabel>
+				<ControlPageLabel>Songs Heard Today</ControlPageLabel>
+			</State>
+			<State id="lastListened">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Last Listened</TriggerLabel>
+				<ControlPageLabel>Last Listened</ControlPageLabel>
+			</State>
+			<State id="status">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Status</TriggerLabel>
+				<ControlPageLabel>Status</ControlPageLabel>
+			</State>
+		</States>
+	</Device>
+	<Device type="sensor" id="globalStation">
+		<Name>Global Station</Name>
+		<ConfigUI>
+			<Field id="SupportsOnState" type="checkbox" defaultValue="true" hidden="true"/>
+			<Field id="SupportsSensorValue" type="checkbox" defaultValue="false" hidden="true"/>
+			<Field id="SupportsStatusRequest" type="checkbox" defaultValue="false" hidden="true"/>
+			<Field id="AllowOnStateChange" type="checkbox" defaultValue="false" hidden="true"/>
+			<Field id="address" type="textfield" defaultValue="" hidden="true"/>
+			<Field id="brandCode" type="menu">
+				<Label>Station:</Label>
+				<List class="self" method="globalBrandMenu" dynamicReload="true"/>
+				<CallbackMethod>globalBrandChanged</CallbackMethod>
+			</Field>
+			<Field id="stationCode" type="menu">
+				<Label>Local station:</Label>
+				<List class="self" method="globalRegionMenu" dynamicReload="true"/>
+			</Field>
+			<Field id="globalHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Uses Global's free stream (with adverts). Song titles come from Global's live now-playing feed.</Label>
+			</Field>
+			<Field id="mode" type="menu" defaultValue="proxy">
+				<Label>Delivery:</Label>
+				<List>
+					<Option value="proxy">Proxy (tracks listening time, adds song titles)</Option>
+					<Option value="redirect">Redirect (lightweight, no listening tracking)</Option>
+				</List>
+			</Field>
+			<Field id="path" type="textfield" defaultValue="">
+				<Label>Local path:</Label>
+			</Field>
+			<Field id="pathHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Short name used in the URL, e.g. "ghr" gives http://yourmac.local:8780/ghr. Leave blank to use the station name.</Label>
+			</Field>
+			<Field id="aliases" type="textfield" defaultValue="">
+				<Label>Other names:</Label>
+			</Field>
+			<Field id="aliasesHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Comma-separated names this station also goes by, e.g. "GHR, Greatest Hits". Used by apps for Siri.</Label>
+			</Field>
+		</ConfigUI>
+		<States>
+			<State id="provider">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Provider</TriggerLabel>
+				<ControlPageLabel>Provider</ControlPageLabel>
+			</State>
+			<State id="stationCode">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Station Code</TriggerLabel>
+				<ControlPageLabel>Station Code</ControlPageLabel>
+			</State>
+			<State id="stationName">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Station Name</TriggerLabel>
+				<ControlPageLabel>Station Name</ControlPageLabel>
+			</State>
+			<State id="localUrl">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Local URL</TriggerLabel>
+				<ControlPageLabel>Local URL</ControlPageLabel>
+			</State>
+			<State id="remoteUrl">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Remote URL</TriggerLabel>
+				<ControlPageLabel>Remote URL</ControlPageLabel>
+			</State>
+			<State id="streamUrl">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Upstream Stream URL</TriggerLabel>
+				<ControlPageLabel>Upstream Stream URL</ControlPageLabel>
+			</State>
+			<State id="streamType">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Stream Type</TriggerLabel>
+				<ControlPageLabel>Stream Type</ControlPageLabel>
+			</State>
+			<State id="clients">
+				<ValueType>Integer</ValueType>
+				<TriggerLabel>Connected Players</TriggerLabel>
+				<ControlPageLabel>Connected Players</ControlPageLabel>
+			</State>
+			<State id="nowPlaying">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing</TriggerLabel>
+				<ControlPageLabel>Now Playing</ControlPageLabel>
+			</State>
+			<State id="nowPlayingArtist">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Artist</TriggerLabel>
+				<ControlPageLabel>Now Playing Artist</ControlPageLabel>
+			</State>
+			<State id="nowPlayingTitle">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Title</TriggerLabel>
+				<ControlPageLabel>Now Playing Title</ControlPageLabel>
+			</State>
+			<State id="nowPlayingArtwork">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Artwork URL</TriggerLabel>
+				<ControlPageLabel>Now Playing Artwork URL</ControlPageLabel>
+			</State>
+			<State id="nowPlayingStarted">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Now Playing Started</TriggerLabel>
+				<ControlPageLabel>Now Playing Started</ControlPageLabel>
+			</State>
+			<State id="nowPlayingDuration">
+				<ValueType>Integer</ValueType>
+				<TriggerLabel>Now Playing Duration (s)</TriggerLabel>
+				<ControlPageLabel>Now Playing Duration (s)</ControlPageLabel>
+			</State>
+			<State id="showTitle">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Show / Presenter</TriggerLabel>
+				<ControlPageLabel>Show / Presenter</ControlPageLabel>
+			</State>
+			<State id="showDescription">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Show Description</TriggerLabel>
+				<ControlPageLabel>Show Description</ControlPageLabel>
+			</State>
+			<State id="showStart">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Show Start</TriggerLabel>
+				<ControlPageLabel>Show Start</ControlPageLabel>
+			</State>
+			<State id="minutesToday">
+				<ValueType>Number</ValueType>
+				<TriggerLabel>Minutes Listened Today</TriggerLabel>
+				<ControlPageLabel>Minutes Listened Today</ControlPageLabel>
+			</State>
+			<State id="minutesWeek">
+				<ValueType>Number</ValueType>
+				<TriggerLabel>Minutes Listened This Week</TriggerLabel>
+				<ControlPageLabel>Minutes Listened This Week</ControlPageLabel>
+			</State>
+			<State id="minutesTotal">
+				<ValueType>Number</ValueType>
+				<TriggerLabel>Minutes Listened All Time</TriggerLabel>
+				<ControlPageLabel>Minutes Listened All Time</ControlPageLabel>
+			</State>
+			<State id="songsHeardToday">
+				<ValueType>Integer</ValueType>
+				<TriggerLabel>Songs Heard Today</TriggerLabel>
+				<ControlPageLabel>Songs Heard Today</ControlPageLabel>
+			</State>
+			<State id="lastListened">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Last Listened</TriggerLabel>
+				<ControlPageLabel>Last Listened</ControlPageLabel>
+			</State>
+			<State id="status">
+				<ValueType>String</ValueType>
+				<TriggerLabel>Status</TriggerLabel>
+				<ControlPageLabel>Status</ControlPageLabel>
+			</State>
+		</States>
+	</Device>
+</Devices>

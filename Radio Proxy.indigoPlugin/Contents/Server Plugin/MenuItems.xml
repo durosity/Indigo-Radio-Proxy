@@ -1,0 +1,101 @@
+<?xml version="1.0"?>
+<MenuItems>
+	<MenuItem id="createDevices">
+		<Name>Create Station Devices…</Name>
+		<ButtonTitle>Create</ButtonTitle>
+		<CallbackMethod>menuCreateDevices</CallbackMethod>
+		<ConfigUI>
+			<Field id="intro" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Creates a device for every station that doesn't already have one. Delete the ones you don't want afterwards.</Label>
+			</Field>
+			<Field id="provider" type="menu" defaultValue="all">
+				<Label>Stations:</Label>
+				<List>
+					<Option value="all">Global, Rayo and BBC</Option>
+					<Option value="global">Global only</Option>
+					<Option value="rayo">Rayo only</Option>
+					<Option value="bbc">BBC only</Option>
+				</List>
+			</Field>
+			<Field id="variants" type="checkbox" defaultValue="false">
+				<Label>Local / regional:</Label>
+				<Description>Also create every local and regional variant (Global adds ~110, Rayo ~100)</Description>
+			</Field>
+			<Field id="namePattern" type="textfield" defaultValue="Radio - {name}">
+				<Label>Device names:</Label>
+			</Field>
+			<Field id="nameHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>{name} is the station name, {provider} is Global, Rayo or BBC, {code} is the station code. Example: "Radio - {name}" gives "Radio - Greatest Hits Radio".</Label>
+			</Field>
+			<Field id="folderName" type="textfield" defaultValue="Radio Proxy">
+				<Label>Device folder:</Label>
+			</Field>
+			<Field id="pathStyle" type="menu" defaultValue="name">
+				<Label>URL paths:</Label>
+				<List>
+					<Option value="name">From station name (/greatest-hits-radio)</Option>
+					<Option value="code">From station code (/gh0, /bbc-radio-two)</Option>
+				</List>
+			</Field>
+			<Field id="mode" type="menu" defaultValue="proxy">
+				<Label>Delivery:</Label>
+				<List>
+					<Option value="proxy">Proxy</Option>
+					<Option value="redirect">Redirect</Option>
+				</List>
+			</Field>
+			<Field id="sepRayo" type="separator"/>
+			<Field id="rayoStream" type="menu" defaultValue="prem_hq_aac">
+				<Label>Rayo stream:</Label>
+				<List>
+					<Option value="prem_hq_aac">Premium (ad-free) – AAC high</Option>
+					<Option value="free_hq_aac">Free – AAC high</Option>
+					<Option value="free_hq_mp3">Free – MP3 high</Option>
+				</List>
+			</Field>
+			<Field id="sepBBC" type="separator"/>
+			<Field id="bbcRegion" type="menu" defaultValue="uk">
+				<Label>BBC region:</Label>
+				<List>
+					<Option value="uk">UK</Option>
+					<Option value="ww">Worldwide</Option>
+				</List>
+			</Field>
+			<Field id="bbcBitrate" type="menu" defaultValue="320000">
+				<Label>BBC bitrate:</Label>
+				<List>
+					<Option value="320000">320k (UK only)</Option>
+					<Option value="128000">128k (UK only)</Option>
+					<Option value="96000">96k</Option>
+					<Option value="48000">48k</Option>
+				</List>
+			</Field>
+		</ConfigUI>
+	</MenuItem>
+	<MenuItem id="sep0"/>
+	<MenuItem id="showUrls">
+		<Name>Show Station URLs</Name>
+		<CallbackMethod>menuShowUrls</CallbackMethod>
+	</MenuItem>
+	<MenuItem id="exportPlaylist">
+		<Name>Export Playlist to Desktop (.m3u)</Name>
+		<CallbackMethod>menuExportPlaylist</CallbackMethod>
+	</MenuItem>
+	<MenuItem id="listeningReport">
+		<Name>Show Listening Report</Name>
+		<CallbackMethod>menuListeningReport</CallbackMethod>
+	</MenuItem>
+	<MenuItem id="sep1"/>
+	<MenuItem id="refreshCatalogue">
+		<Name>Refresh Station Lists</Name>
+		<CallbackMethod>menuRefreshCatalogue</CallbackMethod>
+	</MenuItem>
+	<MenuItem id="newToken">
+		<Name>Generate New Remote Access Token</Name>
+		<CallbackMethod>menuNewToken</CallbackMethod>
+	</MenuItem>
+	<MenuItem id="toggleDebug">
+		<Name>Toggle Debug Logging</Name>
+		<CallbackMethod>menuToggleDebug</CallbackMethod>
+	</MenuItem>
+</MenuItems>

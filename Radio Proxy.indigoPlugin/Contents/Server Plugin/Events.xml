@@ -1,0 +1,78 @@
+<?xml version="1.0"?>
+<Events>
+	<Event id="songChanged">
+		<Name>Song Changed</Name>
+		<ConfigUI>
+			<Field id="deviceId" type="menu" defaultValue="any">
+				<Label>Station:</Label>
+				<List class="self" method="stationDeviceList"/>
+			</Field>
+			<Field id="onlyWhenListening" type="checkbox" defaultValue="false">
+				<Label>Only when listening:</Label>
+			</Field>
+		</ConfigUI>
+	</Event>
+	<Event id="songMatch">
+		<Name>Artist or Song Playing</Name>
+		<ConfigUI>
+			<Field id="deviceId" type="menu" defaultValue="any">
+				<Label>Station:</Label>
+				<List class="self" method="stationDeviceList"/>
+			</Field>
+			<Field id="matchField" type="menu" defaultValue="artist">
+				<Label>Match against:</Label>
+				<List>
+					<Option value="artist">Artist</Option>
+					<Option value="title">Song title</Option>
+					<Option value="either">Artist or title</Option>
+				</List>
+			</Field>
+			<Field id="matchType" type="menu" defaultValue="contains">
+				<Label>Match type:</Label>
+				<List>
+					<Option value="contains">Contains</Option>
+					<Option value="exact">Exactly</Option>
+				</List>
+			</Field>
+			<Field id="matchText" type="textfield" defaultValue="">
+				<Label>Text:</Label>
+			</Field>
+			<Field id="matchHelp" type="label" fontSize="small" fontColor="darkgray">
+				<Label>Case-insensitive. Separate several values with commas, e.g. "Queen, ABBA".</Label>
+			</Field>
+			<Field id="onlyWhenListening" type="checkbox" defaultValue="false">
+				<Label>Only when listening:</Label>
+			</Field>
+		</ConfigUI>
+	</Event>
+	<Event id="showChanged">
+		<Name>Show Changed</Name>
+		<ConfigUI>
+			<Field id="deviceId" type="menu" defaultValue="any">
+				<Label>Station:</Label>
+				<List class="self" method="stationDeviceList"/>
+			</Field>
+			<Field id="onlyWhenListening" type="checkbox" defaultValue="false">
+				<Label>Only when listening:</Label>
+			</Field>
+		</ConfigUI>
+	</Event>
+	<Event id="listeningStarted">
+		<Name>Listening Started</Name>
+		<ConfigUI>
+			<Field id="deviceId" type="menu" defaultValue="any">
+				<Label>Station:</Label>
+				<List class="self" method="stationDeviceList"/>
+			</Field>
+		</ConfigUI>
+	</Event>
+	<Event id="listeningStopped">
+		<Name>Listening Stopped</Name>
+		<ConfigUI>
+			<Field id="deviceId" type="menu" defaultValue="any">
+				<Label>Station:</Label>
+				<List class="self" method="stationDeviceList"/>
+			</Field>
+		</ConfigUI>
+	</Event>
+</Events>

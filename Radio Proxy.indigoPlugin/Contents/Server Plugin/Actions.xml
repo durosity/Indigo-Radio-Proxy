@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<Actions>
+	<Action id="refreshNowPlaying">
+		<Name>Refresh Now Playing</Name>
+		<CallbackMethod>actionRefreshNowPlaying</CallbackMethod>
+	</Action>
+	<Action id="refreshStreams" deviceFilter="self">
+		<Name>Refresh Stream Info</Name>
+		<CallbackMethod>actionRefreshStreams</CallbackMethod>
+	</Action>
+</Actions>

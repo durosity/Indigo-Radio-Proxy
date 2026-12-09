@@ -13,7 +13,7 @@ Play Global, Rayo (Bauer Media) and BBC radio stations in Triode or any internet
 
 **Rayo** (Greatest Hits Radio, Absolute, Magic, KISS, Planet Rock, Hits Radio and the rest, including regional variants)
 
-Rayo stream URLs carry a timestamp key that expires after roughly 6–8 hours. The plugin stamps a fresh key on every connection. Now playing comes from Bauer's listen API, with one call covering every station.
+Rayo stream URLs carry a timestamp key that expires after roughly 6–8 hours. The plugin stamps a fresh key on every connection. While you're listening, song titles come from the stream itself, in sync with the music, with artwork and timings from Rayo's event records. For other stations, now playing comes from Bauer's listen API, with one call covering every station.
 
 **BBC** (national, nations and local stations)
 

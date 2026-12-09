@@ -23,6 +23,7 @@ Radio Proxy gives each station one permanent address, such as `http://yourmac.lo
 - **Rayo:** Greatest Hits Radio, Absolute, Magic, KISS, Planet Rock, Hits Radio and more, including about 100 regional variants.
   - A fresh stream key is stamped on every connection.
   - Premium (ad-free) streams are supported, with an optional listener ID.
+  - Song titles come from the stream itself while you're listening, so they stay in sync with the music.
 - **BBC:** national, nations and local stations.
   - Stream addresses come from a [community-maintained list](https://gist.github.com/bpsib/67089b959e4fa898af69fea59ad74bc3), re-checked every 12 hours so changes are picked up automatically.
   - UK streams go up to 320k.
@@ -93,7 +94,7 @@ The plugin advertises itself over Bonjour as `_radioproxy._tcp`. Each device has
 
 - **Global:** the free streams carry adverts. The HD and ad-free (Global Plus) streams need a Global Player login or subscription and aren't supported yet.
 - **BBC local radio:** local stations join BBC Radio 5 Live overnight on weekdays (1am–6am). That's the real broadcast, not a bug.
-- **Now playing delay:** Rayo's now-playing data typically lags the audio by 15–30 seconds. That comes from the broadcaster's feed and can't be removed.
+- **Song titles and timing:** while you're listening through the proxy, Rayo and Global titles come from the stream itself, so they change at the same moment as the music. For stations nobody is listening to, now playing comes from the broadcasters' feeds, which can lag by 15–30 seconds (Rayo). BBC streams carry no titles, so BBC now playing always comes from the BBC's API.
 - **Port:** the default port is 8780. Change it in Plugin Config if something else on your Mac already uses it.
 
 ## Licence

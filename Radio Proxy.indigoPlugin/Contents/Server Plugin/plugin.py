@@ -59,6 +59,8 @@ PATH_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 RESERVED_PATHS = {"playlist.m3u", "stations.m3u", "status.json", "index.html", "api"}
 LOGO_MAX_AGE = 7 * 86400
 SSE_KEEPALIVE_SECONDS = 15
+SONG_KEYS = ("artist", "title", "track_id", "start_ts", "duration", "artwork")
+SHOW_KEYS = ("show_title", "show_desc", "show_start_ts", "show_id", "show_end_ts")
 API_VERSION = 1
 DEVICE_TYPES = {"rayoStation": "rayo", "bbcStation": "bbc", "globalStation": "global"}
 LEGACY_PLUGIN_ID = "com.durosity.indigoplugin.rayoradio"
@@ -287,7 +289,9 @@ class StreamHandler(BaseHTTPRequestHandler):
     def _proxy(self, plugin, dev_id, head):
         rt = plugin.devices.get(dev_id)
         stop = lambda: self.server.stopping or dev_id not in plugin.devices or self.client_gone()
-        source, first = plugin.open_source(dev_id, stop)
+        conn = {"title": None, "key": None, "attached": False}
+        on_meta = lambda text: plugin.inband_meta(dev_id, conn, text)
+        source, first = plugin.open_source(dev_id, stop, on_meta)
         if source is None:
             return self._send_body(502, "text/plain; charset=utf-8", "Stream unavailable\n", head)
 
@@ -304,7 +308,7 @@ class StreamHandler(BaseHTTPRequestHandler):
             source.close()
             return
 
-        writer = (rc.IcyWriter(self.wfile, rc.ICY_METAINT, lambda: plugin.icy_title(dev_id))
+        writer = (rc.IcyWriter(self.wfile, rc.ICY_METAINT, lambda: conn["title"] or plugin.icy_title(dev_id))
                   if want_icy else rc.PlainWriter(self.wfile))
         client = self.client_ip() + (" (remote)" if self.is_remote() else "")
         plugin.client_connected(dev_id, client)
@@ -314,7 +318,7 @@ class StreamHandler(BaseHTTPRequestHandler):
             while not stop():
                 if source is None:
                     time.sleep(min(1 + 2 * failures, 10))
-                    source, first = plugin.open_source(dev_id, stop)
+                    source, first = plugin.open_source(dev_id, stop, on_meta)
                     if source is None:
                         failures += 1
                         if failures >= MAX_UPSTREAM_FAILURES:
@@ -339,6 +343,7 @@ class StreamHandler(BaseHTTPRequestHandler):
         finally:
             if source is not None:
                 source.close()
+            plugin.inband_detach(dev_id, conn)
             plugin.client_disconnected(dev_id, client)
 
 
@@ -622,6 +627,10 @@ class Plugin(indigo.PluginBase):
             "aliases": [a.strip() for a in (props.get("aliases") or "").split(",") if a.strip()],
             "np_info": {},
             "last_published": None,
+            "inband_conns": 0,
+            "inband_key": None,
+            "inband_song": None,
+            "show_raw": {},
         }
         with self.lock:
             self.devices[dev.id] = rt
@@ -785,7 +794,7 @@ class Plugin(indigo.PluginBase):
             return ""
         return self.providers[rt["provider"]].upstream_url(rt)
 
-    def open_source(self, dev_id, stop):
+    def open_source(self, dev_id, stop, on_meta=None):
         """Open an audio source and read its first chunk. Returns (generator, first) or (None, None)."""
         rt = self.devices.get(dev_id)
         url = self.upstream_url(dev_id)
@@ -793,8 +802,11 @@ class Plugin(indigo.PluginBase):
             return None, None
         provider = self.providers[rt["provider"]]
         self.logger.debug("{}: connecting to {}".format(rt["name"], self._redact(url)))
-        maker = rc.hls_source if rt["kind"] == "hls" else rc.icy_source
-        source = maker(url, provider.request_headers(), stop)
+        if rt["kind"] == "hls":
+            source = rc.hls_source(url, provider.request_headers(), stop)
+        else:
+            use_inband = on_meta if hasattr(provider, "parse_inband") else None
+            source = rc.icy_source(url, provider.request_headers(), stop, use_inband)
         try:
             first = next(source)
             return source, first
@@ -969,7 +981,8 @@ class Plugin(indigo.PluginBase):
             results, due = self.providers["rayo"].poll(rayo_rts)
             for dev_id, info in results.items():
                 if dev_id in self.devices:
-                    self._apply_now_playing(dev_id, self.devices[dev_id], info)
+                    rt = self.devices[dev_id]
+                    self._apply_now_playing(dev_id, rt, self._merge_inband(rt, info))
             nxt = due if due else now + max_poll
             self.rayo_next = max(now + MIN_POLL_SECONDS, min(nxt, now + max_poll))
 
@@ -993,10 +1006,71 @@ class Plugin(indigo.PluginBase):
                 rt["np_due"] = float("inf")
             rt["np_due"] = max(rt["np_due"], now + MIN_POLL_SECONDS)
 
+    # ---- in-stream (in-band) metadata --------------------------------------------------
+    def inband_meta(self, dev_id, conn, text):
+        """Called from a proxy thread at the exact point in the audio where metadata appeared."""
+        rt = self.devices.get(dev_id)
+        if not rt:
+            return
+        provider = self.providers[rt["provider"]]
+        parsed = provider.parse_inband(rc.parse_icy_metadata(text))
+        if not parsed:
+            return
+        if not conn["attached"]:
+            conn["attached"] = True
+            with self.lock:
+                rt["inband_conns"] += 1
+        if parsed["key"] == conn["key"]:
+            return
+        conn["key"] = parsed["key"]
+        artist, title = parsed.get("artist", ""), parsed.get("title", "")
+        conn["title"] = "{} – {}".format(artist, title) if artist and title else (title or None)
+        with self.lock:
+            if rt.get("inband_key") == parsed["key"]:
+                return              # another player on this station already reported it
+            rt["inband_key"] = parsed["key"]
+        threading.Thread(target=self._apply_inband, args=(dev_id, parsed), daemon=True,
+                         name="RadioProxyInband").start()
+
+    def _apply_inband(self, dev_id, parsed):
+        rt = self.devices.get(dev_id)
+        if not rt:
+            return
+        song = self.providers[rt["provider"]].enrich_inband(parsed)
+        if song is None:
+            song = {"artist": parsed.get("artist", ""), "title": parsed.get("title", ""),
+                    "track_id": parsed.get("track_id") or parsed["key"], "start_ts": time.time(),
+                    "duration": 0, "artwork": ""}
+        if rt.get("inband_key") != parsed["key"]:
+            return                  # superseded while we were fetching details
+        rt["inband_song"] = song
+        self.logger.debug("{}: in-stream title {} – {}".format(rt["name"], song.get("artist"), song.get("title")))
+        self._apply_now_playing(dev_id, rt, dict(rt.get("show_raw") or {}, **song))
+
+    def inband_detach(self, dev_id, conn):
+        if not conn.get("attached"):
+            return
+        rt = self.devices.get(dev_id)
+        if not rt:
+            return
+        with self.lock:
+            rt["inband_conns"] = max(0, rt["inband_conns"] - 1)
+            last = rt["inband_conns"] == 0
+        if last:
+            rt["inband_song"], rt["inband_key"] = None, None
+            self.rayo_next = 0          # let the feed take over again
+            rt["np_due"] = 0
+
+    def _merge_inband(self, rt, info):
+        """While a station's audio carries in-stream titles, they win over slower feeds."""
+        if rt.get("inband_conns") and rt.get("inband_song"):
+            return dict(info, **rt["inband_song"])
+        return info
+
     def _global_update(self, herald, info):
         for dev_id, rt in list(self.devices.items()):
             if rt["provider"] == "global" and rt.get("herald") == herald:
-                self._apply_now_playing(dev_id, rt, info)
+                self._apply_now_playing(dev_id, rt, self._merge_inband(rt, info))
 
     def _apply_now_playing(self, dev_id, rt, info):
         now = time.time()
@@ -1005,6 +1079,9 @@ class Plugin(indigo.PluginBase):
         song_over = start_ts and duration and now > start_ts + duration + 30
         now_text = "{} – {}".format(artist, title) if artist and title and not song_over else ""
         show_title = info.get("show_title", "")
+        if show_title:
+            rt["show_raw"] = {k: info.get(k) for k in SHOW_KEYS}
+        prev = rt.get("np_info") or {}
         rt["now_playing"], rt["show_title"] = now_text, show_title
         rt["np_info"] = {
             "artist": artist if now_text else "", "title": title if now_text else "", "text": now_text,
@@ -1035,6 +1112,10 @@ class Plugin(indigo.PluginBase):
             dev.updateStateOnServer("onOffState", True, uiValue=self._ui_text(rt))
 
         track_key = (info.get("track_id"), start_ts) if info.get("track_id") else (artist, title, start_ts)
+        same_song = (artist and (artist, title) == (prev.get("artist"), prev.get("title"))
+                     and rt.get("track_start") and abs((start_ts or now) - rt["track_start"]) < 300)
+        if same_song and track_key != rt["track_key"]:
+            rt["track_key"] = track_key      # same song reported by a different source; not a change
         if artist and title and not song_over and track_key != rt["track_key"]:
             first = rt["track_key"] is None
             rt["track_key"] = track_key

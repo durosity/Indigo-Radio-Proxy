@@ -20,9 +20,10 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import requests
 
+import base64
 import socket
 
-from radio_core import USER_AGENT, SimpleWebSocket, WebSocketClosed
+from radio_core import USER_AGENT, SimpleWebSocket, WebSocketClosed, msgpack_unpack
 
 
 def _parse_local(ts):
@@ -212,6 +213,42 @@ class RayoProvider:
         return {"User-Agent": USER_AGENT, "Referer": self.REFERER, "Accept": "*/*",
                 "Accept-Encoding": "identity"}
 
+    # ---- in-stream metadata ----------------------------------------------------------
+    # Rayo streams carry StreamTitle='<title> - <artist>' and StreamUrl='.../eventdata/<id>',
+    # changing exactly when the song changes in the audio.
+    def parse_inband(self, fields):
+        stream_title = (fields.get("StreamTitle") or "").strip()
+        event_url = (fields.get("StreamUrl") or "").strip()
+        if not stream_title and not event_url:
+            return None
+        title, artist = (stream_title.rsplit(" - ", 1) + [""])[:2] if " - " in stream_title else (stream_title, "")
+        return {"key": event_url or stream_title, "artist": artist.strip(), "title": title.strip(),
+                "event_url": event_url if "/eventdata/" in event_url else ""}
+
+    def enrich_inband(self, parsed):
+        """Fetch the event record for clean details. Returns a song dict, or None to use parsed."""
+        if not parsed.get("event_url"):
+            return None
+        try:
+            resp = requests.get(parsed["event_url"], timeout=10,
+                                headers={"User-Agent": USER_AGENT, "Referer": self.REFERER, "Accept": "application/json"})
+            resp.raise_for_status()
+            ev = resp.json()
+        except Exception as exc:
+            self.logger.debug("Rayo: event details unavailable: {}".format(exc))
+            return None
+        if (ev.get("eventType") or "").lower() != "song":
+            return {"artist": "", "title": "", "track_id": ev.get("eventId"), "start_ts": None,
+                    "duration": 0, "artwork": ""}
+        return {
+            "artist": (ev.get("eventSongArtist") or parsed["artist"]).strip(),
+            "title": (ev.get("eventSongTitle") or parsed["title"]).strip(),
+            "track_id": ev.get("eventId"),
+            "start_ts": _parse_local(ev.get("eventStart")),
+            "duration": int(ev.get("eventDuration") or 0),
+            "artwork": ev.get("eventImageUrl") or "",
+        }
+
     # ---- now playing ---------------------------------------------------------------
     def poll(self, rts):
         """Poll all Rayo stations in one call. Returns {dev_id: info} and the next poll time."""
@@ -260,7 +297,7 @@ class RayoProvider:
                 due.append(end + 3)
             else:
                 since = self.gap_since.setdefault(rt["code"], end or now)
-                if rt.get("listening"):
+                if rt.get("listening") and not rt.get("inband_conns"):
                     due.append(now + self.GAP_LISTENING_EVERY)
                 elif now - since < self.GAP_IDLE_WINDOW:
                     due.append(now + self.GAP_IDLE_EVERY)
@@ -554,6 +591,7 @@ class GlobalProvider:
         self.ws = None
         self.ws_thread = None
         self.on_update = None        # callback(herald_id, info)
+        self.track_cache = {}        # track id -> {"artist", "title", "artwork"} from the WebSocket
         self.stop_event = threading.Event()
         self._load_cache()
 
@@ -733,6 +771,46 @@ class GlobalProvider:
     def request_headers(self):
         return {"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"}
 
+    # ---- in-stream metadata ----------------------------------------------------------
+    # Global streams carry StreamTitle='<artist> - <title>' (sometimes blank) and a
+    # base64 MessagePack track_info list; the entry marked status "H" is the track
+    # playing now, the "C" entries are queued next.
+    @staticmethod
+    def _current_track_id(fields):
+        raw = fields.get("track_info") or ""
+        if not raw:
+            return ""
+        try:
+            items, _ = msgpack_unpack(base64.b64decode(raw))
+        except Exception:
+            return ""
+        if not isinstance(items, list):
+            return ""
+        current = next((t for t in items if isinstance(t, dict) and t.get("status") == "H"), None)
+        if current is None and items and isinstance(items[0], dict):
+            current = items[0]
+        return str((current or {}).get("id") or "")
+
+    def parse_inband(self, fields):
+        stream_title = (fields.get("StreamTitle") or "").strip()
+        track_id = self._current_track_id(fields)
+        if not stream_title and not track_id:
+            return None
+        artist, title = (stream_title.split(" - ", 1) + [""])[:2] if " - " in stream_title else ("", stream_title)
+        cached = self.track_cache.get(track_id) or {}
+        return {"key": track_id or stream_title, "track_id": track_id,
+                "artist": artist.strip() or cached.get("artist", ""),
+                "title": title.strip() or cached.get("title", "")}
+
+    def enrich_inband(self, parsed):
+        cached = self.track_cache.get(parsed.get("track_id") or "") or {}
+        if not (parsed.get("artist") or cached):
+            return None
+        return {"artist": parsed.get("artist") or cached.get("artist", ""),
+                "title": parsed.get("title") or cached.get("title", ""),
+                "track_id": parsed.get("track_id") or None, "start_ts": time.time(), "duration": 0,
+                "artwork": cached.get("artwork", "")}
+
     # ---- now playing (WebSocket push) ----------------------------------------------
     def subscribe(self, herald):
         with self.lock:
@@ -823,6 +901,13 @@ class GlobalProvider:
         np_ = msg.get("now_playing") or {}
         show = msg.get("current_show") or {}
         is_track = np_.get("type") == "track"
+        if is_track and np_.get("id"):
+            self.track_cache[str(np_["id"])] = {"artist": (np_.get("artist") or "").strip(),
+                                                 "title": (np_.get("title") or "").strip(),
+                                                 "artwork": np_.get("artwork") or ""}
+            if len(self.track_cache) > 500:
+                for old in list(self.track_cache)[:100]:
+                    self.track_cache.pop(old, None)
         info = {
             "artist": (np_.get("artist") or "").strip() if is_track else "",
             "title": (np_.get("title") or "").strip() if is_track else "",

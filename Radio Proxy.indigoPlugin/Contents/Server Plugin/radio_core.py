@@ -95,25 +95,133 @@ class StreamError(Exception):
     """Raised when an upstream source fails; the proxy reconnects."""
 
 
-def icy_source(url, headers, stop):
-    """Yield chunks from a plain HTTP (Icecast/Shoutcast-style) stream."""
+_ICY_FIELD_RE = re.compile(r"(\w+)='(.*?)';(?=\s*\w+='|\s*$)", re.S)
+
+
+def parse_icy_metadata(text):
+    """'StreamTitle='A - B';StreamUrl='...';' -> {'StreamTitle': 'A - B', 'StreamUrl': '...'}"""
+    return {k: v for k, v in _ICY_FIELD_RE.findall(text or "")}
+
+
+def icy_source(url, headers, stop, on_meta=None):
+    """Yield audio chunks from an Icecast/Shoutcast-style stream.
+
+    When on_meta is given, in-stream (ICY) metadata is requested from the server,
+    stripped out of the audio, and on_meta(text) is called at the exact point in
+    the stream where it appeared, so titles stay in sync with the music.
+    """
+    req_headers = dict(headers)
+    if on_meta:
+        req_headers["Icy-MetaData"] = "1"
     try:
-        resp = requests.get(url, stream=True, timeout=(10, 30), headers=headers)
+        resp = requests.get(url, stream=True, timeout=(10, 30), headers=req_headers)
     except requests.RequestException as exc:
         raise StreamError("connection failed: {}".format(exc))
     if resp.status_code != 200:
         resp.close()
         raise StreamError("HTTP {}".format(resp.status_code))
     try:
+        metaint = int(resp.headers.get("icy-metaint") or 0) if on_meta else 0
+    except ValueError:
+        metaint = 0
+    try:
+        if not metaint:
+            for chunk in resp.iter_content(chunk_size=4096):
+                if stop():
+                    return
+                if chunk:
+                    yield chunk
+            return
+        remaining, state, meta_len, meta = metaint, "audio", 0, b""
         for chunk in resp.iter_content(chunk_size=4096):
             if stop():
                 return
-            if chunk:
-                yield chunk
+            data = chunk
+            while data:
+                if state == "audio":
+                    n = min(remaining, len(data))
+                    if n:
+                        yield data[:n]
+                    data, remaining = data[n:], remaining - n
+                    if remaining == 0:
+                        state = "length"
+                elif state == "length":
+                    meta_len, data = data[0] * 16, data[1:]
+                    if meta_len:
+                        state, meta = "meta", b""
+                    else:
+                        state, remaining = "audio", metaint
+                else:
+                    need = meta_len - len(meta)
+                    meta, data = meta + data[:need], data[need:]
+                    if len(meta) == meta_len:
+                        try:
+                            on_meta(meta.rstrip(b"\x00").decode("utf-8", errors="replace"))
+                        except Exception:
+                            pass
+                        state, remaining = "audio", metaint
     except requests.RequestException as exc:
         raise StreamError("stream error: {}".format(exc))
     finally:
         resp.close()
+
+
+# --------------------------------------------------------------------------------------
+# Minimal MessagePack decoder (Global's in-stream track_info)
+# --------------------------------------------------------------------------------------
+
+import struct as _mp_struct
+
+_MP_FIXED = {0xcc: ">B", 0xcd: ">H", 0xce: ">I", 0xcf: ">Q", 0xd0: ">b", 0xd1: ">h",
+             0xd2: ">i", 0xd3: ">q", 0xca: ">f", 0xcb: ">d"}
+
+
+def msgpack_unpack(b, i=0):
+    t = b[i]
+    if t <= 0x7f:
+        return t, i + 1
+    if 0x80 <= t <= 0x8f:
+        return _mp_map(b, i + 1, t & 0x0f)
+    if 0x90 <= t <= 0x9f:
+        return _mp_array(b, i + 1, t & 0x0f)
+    if 0xa0 <= t <= 0xbf:
+        n = t & 0x1f
+        return b[i + 1:i + 1 + n].decode("utf-8", "replace"), i + 1 + n
+    if t >= 0xe0:
+        return t - 0x100, i + 1
+    if t in (0xc0, 0xc2, 0xc3):
+        return {0xc0: None, 0xc2: False, 0xc3: True}[t], i + 1
+    if t in _MP_FIXED:
+        n = _mp_struct.calcsize(_MP_FIXED[t])
+        return _mp_struct.unpack(_MP_FIXED[t], b[i + 1:i + 1 + n])[0], i + 1 + n
+    if t == 0xd9:
+        n = b[i + 1]
+        return b[i + 2:i + 2 + n].decode("utf-8", "replace"), i + 2 + n
+    if t == 0xda:
+        n = _mp_struct.unpack(">H", b[i + 1:i + 3])[0]
+        return b[i + 3:i + 3 + n].decode("utf-8", "replace"), i + 3 + n
+    if t == 0xdc:
+        return _mp_array(b, i + 3, _mp_struct.unpack(">H", b[i + 1:i + 3])[0])
+    if t == 0xde:
+        return _mp_map(b, i + 3, _mp_struct.unpack(">H", b[i + 1:i + 3])[0])
+    raise ValueError("unsupported MessagePack type 0x{:02x}".format(t))
+
+
+def _mp_array(b, i, n):
+    out = []
+    for _ in range(n):
+        v, i = msgpack_unpack(b, i)
+        out.append(v)
+    return out, i
+
+
+def _mp_map(b, i, n):
+    out = {}
+    for _ in range(n):
+        k, i = msgpack_unpack(b, i)
+        v, i = msgpack_unpack(b, i)
+        out[k] = v
+    return out, i
 
 
 def _ts_payload(pkt):

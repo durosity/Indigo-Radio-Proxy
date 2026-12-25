@@ -60,6 +60,8 @@ RESERVED_PATHS = {"playlist.m3u", "stations.m3u", "status.json", "index.html", "
 LOGO_MAX_AGE = 7 * 86400
 SSE_KEEPALIVE_SECONDS = 15
 SONG_KEYS = ("artist", "title", "track_id", "start_ts", "duration", "artwork")
+SONG_END_GRACE = 3          # seconds after a song's end before switching to the show details
+DEFAULT_STREAM_LAG = 10     # assumed stream delay behind the broadcast until it has been measured
 SHOW_KEYS = ("show_title", "show_desc", "show_start_ts", "show_id", "show_end_ts")
 API_VERSION = 1
 DEVICE_TYPES = {"rayoStation": "rayo", "bbcStation": "bbc", "globalStation": "global"}
@@ -308,7 +310,7 @@ class StreamHandler(BaseHTTPRequestHandler):
             source.close()
             return
 
-        writer = (rc.IcyWriter(self.wfile, rc.ICY_METAINT, lambda: conn["title"] or plugin.icy_title(dev_id))
+        writer = (rc.IcyWriter(self.wfile, rc.ICY_METAINT, lambda: plugin.conn_title(dev_id, conn))
                   if want_icy else rc.PlainWriter(self.wfile))
         client = self.client_ip() + (" (remote)" if self.is_remote() else "")
         plugin.client_connected(dev_id, client)
@@ -439,6 +441,7 @@ class Plugin(indigo.PluginBase):
                 if self.http is None and now >= self.http_retry_at:
                     self._start_http()
                 self._process_listening(now)
+                self._expire_songs(now)
                 if now - self.last_stats >= STATS_INTERVAL_SECONDS:
                     self.last_stats = now
                     self._update_all_stats(now)
@@ -630,6 +633,8 @@ class Plugin(indigo.PluginBase):
             "inband_conns": 0,
             "inband_key": None,
             "inband_song": None,
+            "inband_ends": {},
+            "stream_lag": None,
             "show_raw": {},
         }
         with self.lock:
@@ -1022,6 +1027,7 @@ class Plugin(indigo.PluginBase):
                 rt["inband_conns"] += 1
         if parsed["key"] == conn["key"]:
             return
+        genuine_change = conn["key"] is not None     # not just the title already playing when we connected
         conn["key"] = parsed["key"]
         artist, title = parsed.get("artist", ""), parsed.get("title", "")
         conn["title"] = "{} – {}".format(artist, title) if artist and title else (title or None)
@@ -1029,10 +1035,10 @@ class Plugin(indigo.PluginBase):
             if rt.get("inband_key") == parsed["key"]:
                 return              # another player on this station already reported it
             rt["inband_key"] = parsed["key"]
-        threading.Thread(target=self._apply_inband, args=(dev_id, parsed), daemon=True,
-                         name="RadioProxyInband").start()
+        threading.Thread(target=self._apply_inband, args=(dev_id, parsed, time.time(), genuine_change),
+                         daemon=True, name="RadioProxyInband").start()
 
-    def _apply_inband(self, dev_id, parsed):
+    def _apply_inband(self, dev_id, parsed, arrived=None, genuine_change=False):
         rt = self.devices.get(dev_id)
         if not rt:
             return
@@ -1043,9 +1049,45 @@ class Plugin(indigo.PluginBase):
                     "duration": 0, "artwork": ""}
         if rt.get("inband_key") != parsed["key"]:
             return                  # superseded while we were fetching details
+        # Learn how far the stream runs behind the broadcast: a title that changes in the
+        # stream arrives (stream lag) seconds after the song's recorded start.
+        if genuine_change and arrived and song.get("start_ts"):
+            lag = arrived - song["start_ts"]
+            if 0 <= lag <= 120:
+                old = rt.get("stream_lag")
+                rt["stream_lag"] = lag if old is None else round(0.7 * old + 0.3 * lag, 1)
+                self.logger.debug("{}: stream runs {:.0f}s behind the broadcast".format(rt["name"], rt["stream_lag"]))
+        # When does this song end in the audio we're relaying?
+        if song.get("start_ts") and song.get("duration"):
+            lag = rt["stream_lag"] if rt.get("stream_lag") is not None else DEFAULT_STREAM_LAG
+            song["ends_at"] = song["start_ts"] + song["duration"] + lag + SONG_END_GRACE
+            rt["inband_ends"] = {parsed["key"]: song["ends_at"]}
         rt["inband_song"] = song
         self.logger.debug("{}: in-stream title {} – {}".format(rt["name"], song.get("artist"), song.get("title")))
         self._apply_now_playing(dev_id, rt, dict(rt.get("show_raw") or {}, **song))
+
+    def conn_title(self, dev_id, conn):
+        """Title to put in the player's stream: the in-stream song until it ends, then the show."""
+        rt = self.devices.get(dev_id)
+        if not rt:
+            return conn.get("title") or ""
+        ends = (rt.get("inband_ends") or {}).get(conn.get("key"))
+        if conn.get("title") and not (ends and time.time() > ends):
+            return conn["title"]
+        return self.icy_title(dev_id)
+
+    def _expire_songs(self, now):
+        """Switch to the show details once an in-stream song has finished playing."""
+        for dev_id, rt in list(self.devices.items()):
+            song = rt.get("inband_song")
+            if not song or song.get("ended") or not song.get("ends_at") or now < song["ends_at"]:
+                continue
+            self.logger.debug("{}: {} – {} has finished".format(rt["name"], song.get("artist"), song.get("title")))
+            rt["inband_song"] = {"artist": "", "title": "", "track_id": None, "start_ts": None, "duration": 0,
+                                 "artwork": "", "ended": True, "ended_start": song.get("start_ts") or 0}
+            info = dict(rt.get("show_raw") or {}, artist="", title="", track_id=None, start_ts=None,
+                        duration=0, artwork="")
+            self._apply_now_playing(dev_id, rt, info)
 
     def inband_detach(self, dev_id, conn):
         if not conn.get("attached"):
@@ -1062,10 +1104,17 @@ class Plugin(indigo.PluginBase):
             rt["np_due"] = 0
 
     def _merge_inband(self, rt, info):
-        """While a station's audio carries in-stream titles, they win over slower feeds."""
-        if rt.get("inband_conns") and rt.get("inband_song"):
-            return dict(info, **rt["inband_song"])
-        return info
+        """While a station's audio carries in-stream titles, they win over slower feeds.
+
+        After an in-stream song has ended, the feed is only allowed through if it reports a
+        newer song (e.g. one the stream's titles missed); otherwise the show details stay.
+        """
+        song = rt.get("inband_song")
+        if not (rt.get("inband_conns") and song):
+            return info
+        if song.get("ended") and info.get("artist") and (info.get("start_ts") or 0) > song.get("ended_start", 0) + 5:
+            return info
+        return dict(info, **{k: song.get(k) for k in SONG_KEYS})
 
     def _global_update(self, herald, info):
         for dev_id, rt in list(self.devices.items()):
@@ -1076,7 +1125,9 @@ class Plugin(indigo.PluginBase):
         now = time.time()
         artist, title = info.get("artist", ""), info.get("title", "")
         start_ts, duration = info.get("start_ts"), int(info.get("duration") or 0)
-        song_over = start_ts and duration and now > start_ts + duration + 30
+        lag = (rt.get("stream_lag") if rt.get("stream_lag") is not None else DEFAULT_STREAM_LAG) \
+            if rt.get("inband_conns") else 0
+        song_over = start_ts and duration and now > start_ts + duration + lag + SONG_END_GRACE
         now_text = "{} – {}".format(artist, title) if artist and title and not song_over else ""
         show_title = info.get("show_title", "")
         if show_title:
